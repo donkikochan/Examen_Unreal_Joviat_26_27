@@ -1,0 +1,195 @@
+estic a unreal, i tinc una plataforma que ha decanviar 3 cops de color al entrar el jugadro, la llista de colors els treu d'un enum que tinc creat, i li canvio el color amb el set dynamic material instance amb el cube de la mesh com a actor i el indrex del for each com a index del select dels resultats, pero no em canvia de color, i he posat un delay al final
+
+El problema principal està en com Unreal Engine gestiona els For Each Loops combinats amb un Delay (i possiblement com s'assigna el Material Dinàmic).
+
+En Unreal Blueprints, un For Each Loop s'executa sencer en un sol frame. Si poses un Delay dins del bucle, el motor no s'espera abans de passar al següent element; executa totes les iteracions de cop i només posa en pausa l'execució posterior. Com a resultat, només veus l'últim color instantàniament o no s'aplica bé.
+
+A més, per canviar un paràmetre de color, no n'hi ha prou amb crear el Dynamic Material Instance; has d'assignar-lo a la malla (Set Material) o guardar-lo en una variable i cridar a Set Vector Parameter Value (amb el nom exacte del paràmetre del teu material).
+
+Aquí tens com solucionar-ho pas per pas fent servir un Timer o un bucle manual amb Delay (que és el més senzill per a aquest cas):
+
+1
+Prepara el Material Dinàmic al BeginPlay
+Configuració inicial
+A l'event Event BeginPlay del Blueprint de la plataforma, arrossega el component Cube (la teva Static Mesh) al graf, treu el node Create Dynamic Material Instance (seleccionant el teu material base) i desa el resultat (el pin blau Return Value) en una variable de tipus Material Instance Dynamic (anomena-la per exemple MatDinamic).
+Verification: Tens una variable MatDinamic creada i connectada al BeginPlay, i el material pare té un paràmetre de tipus Vector (Color) amb un nom conegut (ex. Color).
+
+2
+Substitueix el For Each per un comptador manual
+Evitar el bloqueig de frame
+Elimina el node For Each Loop. Crea una variable sencera (Integer) anomenada IndexColor amb valor inicial 0. A l'event OnComponentBeginOverlap del teu trigger/plataforma, comprova que l'actor sigui el jugador (Cast to Character o similar) i connecta-ho a un node Set IndexColor a 0.
+Verification: El flux d'overlap reinicia IndexColor a 0 abans de començar la seqüència de colors.
+
+3
+Canvia el color i crea el cicle amb Delay
+Execució seqüencial
+Després de posar IndexColor a 0, arrossega la variable MatDinamic i crida a Set Vector Parameter Value. Al camp Parameter Name, escriu el nom exacte del paràmetre del teu material. Al pin Value, connecta el teu node Select (el que llegeix l'Enum) i usa IndexColor com a Index. Després d'aquest node, posa el Delay (ex. 0.5 segons).
+Verification: El nom del paràmetre coincideix lletra per lletra amb el del Material Editor.
+
+4
+Incrementa l'índex i repeteix 3 cops
+Control de parada
+Des de la sortida Completed del Delay, suma 1 a IndexColor (Increment Int). Afegeix un node Branch amb la condició IndexColor <= 2 (si comences a 0, els 3 colors són 0, 1 i 2). Connecta la sortida True del Branch de nou a l'entrada del node Set Vector Parameter Value del pas anterior.
+Verification: En entrar a la plataforma durant la partida, el cub canvia de color 3 vegades seguides respectant el temps del Delay entre cada canvi.
+
+Errors habituals a revisar si segueix sense canviar:
+Nom del paràmetre: Si al material el paràmetre de color es diu BaseColor però al node Set Vector Parameter Value hi diu Color (o té un espai), no farà res.
+
+Tipus de Select amb Enum: Si el teu Select agafa l'Enum directament com a Index, has de convertir l'Integer (IndexColor) a Byte i després al teu tipus d'Enum (Byte to Enum), o bé fer servir un array de Linear Color (Make Array) en lloc de l'Enum per anar més ràpid.
+
+Múltiples overlaps: Si el jugador entra i surt ràpidament, pot reiniciar el cicle a mitges. Afegeix una variable booleana EstaCanviant a l'inici de l'overlap per evitar que es torni a disparar fins que acabi el Branch (a la sortida False).
+
+això ja ho he fet lo del set vector parameter value
+
+Si ja fas servir Set Vector Parameter Value i tot i així no es veu cap canvi, el problema és gairebé segur o bé a com s'assigna el material a la malla o bé al canal Alpha del color / nom del paràmetre.
+
+Revisa aquests quatre punts exactes per trobar on s'atura el flux:
+
+1
+Comprova que l'instància dinàmica s'aplica al Cub
+1 min
+No n'hi ha prou amb crear el Dynamic Material Instance en una variable; la malla l'ha de tenir assignada. Assegura't que el node Create Dynamic Material Instance té el component Cube connectat al pin Target (o que després crides a Set Material passant-li el Cube i la variable del material dinàmic) i que l'Element Index coincideix amb el slot de material del cub (normalment 0).
+Verification: Si selecciones el Cube al Viewport, a la secció Materials del panell Details, el material que hi ha assignat és el mateix que fas servir de base al node Create Dynamic Material Instance i està a l'índex 0.
+
+2
+Verifica el canal Alpha (A) dels colors al node Select
+1 min
+Un error molt habitual a Unreal en crear colors dins un node Select és canviar el vermell (R), verd (G) i blau (B), però deixar l'Alpha (A) a 0.0 per defecte. Si el teu material multiplica o barreja el color fent servir l'Alpha, o si el paràmetre ho requereix, un Alpha a 0 pot fer que no es vegi res o que quedi negre/transparent.
+Verification: Fes clic a cada mostra de color dins el node Select i comprova que el camp A estigui posat a 1.0.
+
+3
+Confirma el nom exacte i el tipus del paràmetre al Material
+1 min
+Obre l'editor del teu Material base, selecciona el node del color i mira el panell Details a l'esquerra: ha de ser un VectorParameter (no un Constant3Vector normal, que no es pot modificar en temps d'execució) i el camp Parameter Name no pot tenir espais ocults al principi o al final.
+Verification: El node dins el Material Editor té una icona de paràmetre (es pot desplegar) i el text de Parameter Name és idèntic al del node Set Vector Parameter Value.
+
+4
+Aïlla si el problema és el Material o el Bucle (Delay)
+2 min
+Per saber segur què falla, connecta un Print String just després del Set Vector Parameter Value i connecta el pin de color del Select (convertit a String) a l'entrada In String. Executa el joc i trepitja la plataforma.
+Verification: Si a la pantalla surten 3 textos seguits amb els valors RGB correctes (ex. R=1.0 G=0.0 B=0.0), el codi i l'Enum funcionen i el problema és 100% dins el Material o l'índex del slot; si surten tots de cop en el mateix segon, encara tens el Delay dins d'un bucle For Each.
+
+Si pots, comparteix una captura de pantalla del teu Blueprint (on es vegi l'Overlap, el Select i el Set Vector Parameter Value) o del Material Editor per veure exactament què està connectat.
+
+no em diguis el que hag de fer, nomes diguem com es diu el component que em falta
+
+Set Timer by Event (o Set Timer by Function Name).
+
+Si el que et falta és el node que connecta l'índex del bucle amb l'Enum del Select, és Byte to Enum (o ToByte).
+
+li he posat un set timer event i no canvia el color
+
+no em diguis el que haig de fer, només el que hauria de mirmarme
+
+Aquests són els punts exactes que hauries de revisar al teu Blueprint i Material:
+
+El paràmetre Time del node Set Timer by Event: Si està a 0.0 (el valor per defecte), el timer no s'arriba a executar mai.
+
+La casella Looping del node Set Timer by Event: Si no està marcada, l'event només es cridarà un sol cop i no 3.
+
+El cable vermell (Event) entre el Custom Event i el Set Timer by Event: Han d'estar connectats pel pin quadrat vermell de delegat, no per la línia blanca d'execució.
+
+L'índex que entra al node Select: Si no s'incrementa amb una variable (++) dins l'event del timer, sempre estarà llegint la posició 0 de l'Enum (el mateix color tota l'estona).
+
+El canal Alpha (A) dels colors dins del Select: Per defecte al desplegar un color al Select, la A està a 0.0 en lloc de 1.0.
+
+El Parameter Name del Set Vector Parameter Value: Que coincideixi exactament (majúscules i sense espais) amb el nom del node VectorParameter dins el Material Editor.
+
+L'Element Index del Create Dynamic Material Instance: Que coincideixi amb el número de slot on el cub té aplicat el material (normalment 0).
+
+L'event OnComponentBeginOverlap: Que realment s'estigui disparant en entrar el jugador (que el cub o la caixa de col·lisió tinguin Generate Overlap Events activat).
+
+i el for each loop ha d'anar dins el event no?
+
+No. El For Each Loop s'ha d'eliminar del tot; el mateix Timer amb Looping ja fa de bucle.
+
+Si deixes el For Each Loop dins l'event del Timer, cada cop que s'activi el Timer tornarà a recórrer els 3 colors de cop en un sol frame. El Timer ha de cridar un event que només canviï un color cada vegada fent servir una variable d'índex (IndexColor) que puja +1 a cada execució fins arribar a 3.
+
+com es deia el component per aturar el set timer by event?
+
+Clear and Invalidate Timer by Handle (connectant-hi la sortida Return Value blau clar del Set Timer by Event).
+
+També existeix Clear Timer by Function Name (si l'has creat per nom) o Pause Timer by Handle si només el vols pausar temporalment.
+
+ja està, tot i que sempre em diu que no s'ha pogut accedir al component de la posició 3, ara les plataformes han de detectar, quan un botó ha detectat un beginoverlap, això ho faig desde el tick no?
+
+No, no ho facis des de l'Event Tick. El Tick comprova l'estat a cada frame (60-120 cops per segon) i malgasta rendiment innecessàriament per a una acció que només passa en un instant concret.
+
+Per comunicar el botó amb la plataforma, la manera correcta i més neta en Unreal és fer servir un Event Dispatcher (o una referència directa a la plataforma des del BeginOverlap del botó).
+
+1. Per què et dona error a la posició 3
+En programació i a Unreal, els índexs dels Arrays i Enums comencen a comptar des del 0:
+
+Posició 0 = 1r color
+
+Posició 1 = 2n color
+
+Posició 2 = 3r color
+
+Posició 3 = No existeix (és un 4t element fora de rang, per això salta l'error Accessed None / Out of bounds).
+
+Has d'aturar el Timer (Clear and Invalidate Timer by Handle) quan l'índex arribi a 2 (o just abans de llegir el 3), és a dir, amb una condició Index > 2 (o Index >= 3 abans de passar-lo al Select).
+
+2. Com avisar les plataformes des del botó (sense Tick)
+1
+Crea una referència o un Event Dispatcher
+Al Blueprint del Botó
+Obre el Blueprint del botó i crea una variable pública (amb l'ull obert) anomenada PlataformaObjectiu del tipus del Blueprint de la teva plataforma (o un Array d'aquest tipus si un botó controla diverses plataformes).
+Verification: Al panell Details del botó dins el nivell, pots seleccionar amb el comptagotes quina plataforma vols controlar.
+
+2
+Crea un Custom Event d'activació
+Al Blueprint de la Plataforma
+Obre el Blueprint de la plataforma i crea un Custom Event anomenat ActivarPlataforma que sigui el que engegui el Set Timer by Event dels colors (en lloc del seu propi BeginOverlap).
+Verification: La plataforma ja no inicia els colors sola, sinó quan algú crida a ActivarPlataforma.
+
+3
+Crida l'event des del BeginOverlap del botó
+Al Blueprint del Botó
+A l'event OnComponentBeginOverlap del botó, comprova que sigui el jugador (Cast to Character), arrossega la variable PlataformaObjectiu al graf i crida directament al node ActivarPlataforma.
+Verification: En trepitjar el botó durant la partida, l'event s'executa un sol cop i engega el cicle de colors de la plataforma sense usar el Tick.
+
+la plataforma ja te tots els cubs referenciats a l'editor
+
+Si el Blueprint de la plataforma ja té tots els cubs referenciats dins del mateix actor (o en un Array al nivell), ja no cal que el botó conegui cada cub individualment: el botó només ha d'avisar el Blueprint de la plataforma i ella mateixa gestionarà els seus cubs.
+
+Per fer aquesta connexió entre el Botó i la Plataforma sense fer servir el Tick, tens dues opcions directes:
+
+Opció 1: Referència directa (la més ràpida)
+Si la plataforma és un únic Blueprint al nivell que conté els cubs referenciats:
+
+1
+Crea una variable pública de la Plataforma
+Al Blueprint del Botó
+Crea una variable al Blueprint del botó del tipus del Blueprint de la teva plataforma (per exemple, BP_Plataforma) i marca la icona de l'ull (Instance Editable) perquè sigui visible des de l'editor.
+Verification: En seleccionar el botó al mapa del nivell, apareix el camp de la variable al panell Details a la dreta.
+
+2
+Assigna la plataforma amb el comptagotes
+A l'editor del nivell
+Selecciona el botó dins l'escena, ves al panell Details, fes clic a la icona del comptagotes de la variable que acabes de crear i fes clic sobre la teva plataforma al Viewport.
+Verification: El desplegable de la variable mostra el nom exacte de l'actor de la plataforma que tens al nivell.
+
+3
+Crida l'event des del BeginOverlap
+Al Blueprint del Botó
+A l'event OnComponentBeginOverlap del botó, arrossega la variable de la plataforma al graf i crida directament al Custom Event que engega el Set Timer by Event dels cubs.
+Verification: En trepitjar el botó durant el joc, s'executa el Custom Event de la plataforma un sol cop sense passar pel Tick.
+
+Opció 2: Event Dispatcher (si tens diversos botons o plataformes separades)
+Si tens més d'una plataforma separada que ha d'escoltar el mateix botó:
+
+Al Botó: Crea un Event Dispatcher (ex. OnBotoPremut) al panell esquerre My Blueprint i arrossega'l com a Call dins l'OnComponentBeginOverlap del botó.
+
+A la Plataforma: Al seu Event BeginPlay, agafa la referència del botó i fes servir el node Bind Event to OnBotoPremut, connectant el pin vermell al teu Custom Event que inicia el Timer dels colors.
+
+Recordatori per a l'error de la posició 3 als cubs:
+Com que tens els cubs en un Array i els índexs comencen a 0, abans d'accedir a l'array/enum dins l'event del Timer posa un Branch amb la condició Index >= Length (o Index >= 3 si són 3 elements):
+
+True: Crida a Clear and Invalidate Timer by Handle i reinicia Index a 0.
+
+False: Llegeix el cub/color de la posició Index i després suma +1 (++) a Index.
+
+no em diguis elq ue haig de fer, nomes el nom del component més important
+
+Event Dispatcher (o bé un Custom Event cridat a través d'una referència directa de l'actor).
