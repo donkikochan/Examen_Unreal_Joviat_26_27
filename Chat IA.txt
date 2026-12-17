@@ -1,0 +1,307 @@
+porque no aparece el cambiar de color
+
+En tus capturas se ven dos motivos principales (y un detalle extra importante) por los que no te aparece la opción para cambiar el color en el panel Details de Boto4:
+
+1. La variable no está marcada como Instance Editable (ojo cerrado)
+
+En la primera imagen, abajo a la izquierda en My Blueprint > Variables (Color Boto, Colors, Color), el icono del ojo está cerrado en todas ellas.
+
+
+  
+Solución: Haz clic en el icono del ojo junto a la variable que quieras usar (por ejemplo Color Boto) para que quede abierto (o selecciona la variable y marca la casilla Instance Editable en su panel Details) y pulsa Compile. A partir de ese momento aparecerá en el panel Details cuando selecciones Boto4 en el nivel (normalmente en la categoría Default).
+
+  
+2. La variable no está conectada al nodo Select
+
+En tu EventGraph, el pin Index del nodo Select no tiene ninguna variable conectada: está fijo en RED.
+
+
+  
+Solución: Arrastra tu variable (Color Boto o Color) al grafo como Get y conéctala al pin Index del nodo Select.
+
+  
+3. (Extra) Para que el color cambie también en el editor sin darle a Play
+
+Ahora mismo tienes el Set Material conectado a Event BeginPlay, por lo que solo cambiará de color al iniciar el juego.
+
+
+  
+Si quieres ver el cambio de color al instante en el nivel mientras editas la variable en Details, mueve (o copia) esa lógica de Cube + Select + Set Material al Construction Script del Blueprint Boto.
+
+  
+como llamo un custom event de un actor a otro
+
+Para llamar a un Custom Event de un Actor desde otro en Blueprints, primero necesitas una referencia al actor que tiene ese evento. La forma de conseguirla depende de cómo se relacionen en tu nivel:
+
+Caso 1: Ambos actores están colocados en el nivel (ej. un Boto que activa una Plataforma)
+
+Esta es la forma más limpia cuando quieres conectar objetos concretos del mapa:
+
+
+  
+Crea el Custom Event en el actor destino (ej. en Plataforma):
+  
+  
+
+  
+Clic derecho en el EventGraph → Add Custom Event (ponle un nombre, por ejemplo Activar).
+
+  
+Pulsa Compile (si no compilas, el otro Blueprint no lo verá).
+
+  
+
+  
+Crea una variable de referencia en el actor que llama (ej. en Boto):
+  
+  
+
+  
+En Variables, añade una variable (ej. PlataformaRef).
+
+  
+En Variable Type, busca el nombre del otro Blueprint (Plataforma) y elige Object Reference.
+
+  
+Marca el ojo (Instance Editable) para que sea visible desde el nivel y pulsa Compile.
+
+  
+
+  
+Asigna el actor en el nivel:
+  
+  
+
+  
+Selecciona tu Boto en el mapa.
+
+  
+En el panel Details, busca PlataformaRef y usa el cuentagotas (o el desplegable) para seleccionar la Plataforma del nivel.
+
+  
+
+  
+Llama al evento:
+  
+  
+
+  
+En el EventGraph de Boto, arrastra PlataformaRef como Get.
+
+  
+Saca un cable de su pin y escribe el nombre de tu Custom Event (Activar).
+
+  
+
+  
+Caso 2: El actor se detecta en tiempo de ejecución (ej. por Overlap / colisión)
+
+Si no los conectas a mano en el nivel porque interactúan al chocar o entrar en una caja de colisión:
+
+
+  
+Desde un evento como Event ActorBeginOverlap (o On Component Begin Overlap), saca un cable del pin Other Actor.
+
+  
+Añade un nodo Cast To <NombreDelBlueprint> (por ejemplo, Cast To Plataforma).
+
+  
+Desde el pin As Plataforma del Cast, saca un cable y llama a tu Custom Event.
+
+  
+
+  
+
+TIP
+
+
+  
+
+  Si el pin de tu referencia no te muestra el Custom Event al arrastrar, comprueba que:
+
+
+  
+
+  
+El Blueprint destino esté compilado.
+
+  
+La variable sea de tipo <Blueprint> Object Reference (azul) y no Actor Object Reference genérico (si es Actor, necesitarías hacer un Cast To primero).
+
+  
+
+  
+quiero llamar el custom event Contador situado en Boto en Plataforma
+
+Para llamar al Custom Event Contador (que está dentro de Boto) desde Plataforma, haz lo siguiente paso a paso:
+
+1. En el Blueprint Boto
+
+  
+Asegúrate de que el Custom Event Contador ya está creado en su EventGraph.
+
+  
+Pulsa Compile y Save (muy importante para que Plataforma pueda verlo).
+
+  
+2. En el Blueprint Plataforma
+
+  
+En My Blueprint > Variables, pulsa + para crear una variable nueva (por ejemplo, llámala BotoRef).
+
+  
+En Variable Type (en el panel Details de esa variable), busca Boto y elige Object Reference (el icono azul).
+  
+  
+
+  
+Nota: Si necesitas llamar a varios botones desde la misma plataforma, cambia el tipo de variable de Single a Array (icono de cuadrícula junto al tipo) y en el grafo usa un For Each Loop.
+
+  
+
+  
+Haz clic en el icono del ojo junto a BotoRef para abrirlo (Instance Editable).
+
+  
+Pulsa Compile.
+
+  
+3. En el nivel (Lvl_ThirdPerson)
+
+  
+Selecciona la Plataforma que tengas colocada en el mapa.
+
+  
+En el panel Details, busca la variable BotoRef.
+
+  
+Haz clic en el desplegable (o en el icono del cuentagotas) y selecciona el Boto del nivel al que quieres llamar (por ejemplo Boto4).
+
+  
+4. En el EventGraph de Plataforma
+
+  
+Arrastra BotoRef al grafo y elige Get BotoRef.
+
+  
+Saca un cable del pin azul de BotoRef y escribe Contador para añadir el nodo Call Contador.
+
+  
+Conecta el pin de ejecución blanco al momento en el que quieras disparar ese evento.
+
+  
+
+  
+
+TIP
+
+
+  
+
+  Si alguna Plataforma del nivel pudiera quedarse sin BotoRef asignado, pasa primero BotoRef por un nodo Is Valid (el que tiene el icono ? de ejecución) antes de llamar a Contador para evitar errores de tipo Accessed None.
+
+
+  
+
+En la captura se ve que Boto Ref aparece en la sección Default, pero no sale el desplegable ni el cuentagotas a la derecha para poder elegir el botón.
+
+Para solucionarlo, revisa estos 3 puntos en Plataforma:
+
+
+  
+Comprueba el tipo de variable (Variable Type) de Boto Ref:
+  
+  
+
+  
+Abre el Blueprint Plataforma, selecciona Boto Ref y mira su Variable Type en el panel Details.
+
+  
+Debe ser exactamente Boto → Object Reference (el icono azul). Si por error es una referencia a un componente, una interfaz u otro tipo, el campo en el nivel puede aparecer vacío.
+
+  
+
+  
+Compila y guarda ambos Blueprints:
+  
+  
+
+  
+Pulsa Compile y Save primero en Boto y luego en Plataforma. Si alguno tiene cambios sin compilar o un error, el selector no aparece en el nivel.
+
+  
+
+  
+Asegúrate de tener seleccionado Plataforma (Self) arriba del todo en el panel Details del nivel (y no un componente hijo como Cube).
+
+  
+Alternativa más rápida (si quieres llamar a todos los botones)
+
+Veo que en tu nivel tienes 4 botones (Boto). Si quieres llamar a Contador en todos los Boto del mapa sin tener que asignarlos uno a uno en Details:
+
+
+  
+En el EventGraph de Plataforma, usa el nodo Get All Actors Of Class (pon Boto en Actor Class).
+
+  
+Conecta su salida Out Actors a un For Each Loop.
+
+  
+Del pin Array Element del loop, saca un cable y llama directamente a Contador.
+
+  
+la variable es un remote object reference
+
+¡Ese es exactamente el problema! Remote Object Reference es un tipo especial (para objetos remotos/multi-proceso) y no sirve para referenciar actores normales colocados en el nivel, por eso aparece vacío en el panel Details.
+
+Cómo cambiarlo a la referencia correcta:
+
+  
+Abre Plataforma y selecciona la variable Boto Ref.
+
+  
+En Variable Type, busca Boto, pasa el ratón por encima para desplegar las opciones y elige Object Reference (la primera opción, icono azul, sin Remote, Soft ni Class).
+
+  
+Si ya la tenías puesta en el grafo y te pide confirmar el cambio de tipo, pulsa Change Variable Type.
+
+  
+Pulsa Compile y Save.
+
+  
+
+Al volver al nivel, en Details → Default → Boto Ref ya te saldrá el desplegable (None) y el cuentagotas para elegir el botón.
+
+no aparece 
+
+Depende de dónde no te aparezca:
+
+Si no te aparece Object Reference en el menú de Variable Type:
+
+  
+Asegúrate de que el Blueprint Boto está Compilado y Guardado (que no tenga el * en su pestaña).
+
+  
+En Plataforma, al abrir el desplegable de Variable Type y escribir Boto:
+  
+  
+
+  
+Busca en la sección Object Types y pasa el ratón sobre Boto > para desplegar el submenú; la primera opción arriba del todo es Object Reference.
+
+  
+Si no te deja cambiarla porque ya era Remote Object Reference, borra Boto Ref, pulsa Compile, y crea una variable nueva buscando Boto desde cero.
+
+  
+
+  
+Si ya la pusiste en Object Reference (azul), pero en el Details del nivel sigue sin salir el desplegable:
+
+  
+Pulsa Compile y Save en Plataforma.
+
+  
+Comprueba que el ojo (Instance Editable) de Boto Ref sigue abierto.
+
+  
+Si aun así no se refresca en el nivel, borra Boto Ref, compila, créala de nuevo con el ojo abierto y vuelve a compilar.
